@@ -86,6 +86,17 @@
             :root {
                 font-size: 62.5%;
             }
+            /* Dark shell so a slow/failed boot never flashes a blank white page. */
+            html,
+            body {
+                margin: 0;
+                background: #050608;
+            }
+            @keyframes boot-spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
         </style>
         <script>
             (function () {
@@ -113,7 +124,27 @@
     <body class="body theme theme--light">
         <div id="modal_root" class="modal-root"></div>
         <div id="popup_root" class="popup-root"></div>
-        <div id="root"></div>
+        <div id="root">
+            <!-- Boot loader: visible until React mounts (or replaced by the failure panel). -->
+            <div
+                id="boot-loader"
+                data-boot="pending"
+                style="position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #050608; color: #e5e7eb; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; z-index: 2147483647; padding: 24px; text-align: center;"
+            >
+                <div
+                    style="width: 52px; height: 52px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.12); border-top-color: #2563eb; animation: boot-spin 0.9s linear infinite;"
+                ></div>
+                <div style="font-size: 15px; font-weight: 600; letter-spacing: 0.02em">Loading workspace…</div>
+                <div id="boot-hint" style="font-size: 12.5px; color: #6b7280; line-height: 1.6; max-width: 340px; min-height: 1.6em"></div>
+            </div>
+        </div>
+        <noscript>
+            <div
+                style="position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #050608; color: #e5e7eb; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; text-align: center; line-height: 1.7"
+            >
+                JavaScript is disabled in this browser. Please enable JavaScript to use this site.
+            </div>
+        </noscript>
         <!-- LiveChat script -->
         <script type="text/javascript" defer>
             (function () {
@@ -164,6 +195,189 @@
         </script>
         <!-- End LiveChat script -->
 
+        <!-- Boot watchdog: turns a silent white page into a visible message + recovery steps. -->
+        <script>
+            (function () {
+                var GIVE_UP_MS = 12000;
+                var HINT_MS = 4000;
+                var deadline = Date.now() + GIVE_UP_MS;
+                var hintShown = false;
+                var finished = false;
+                var timer = null;
+                var observer = null;
+
+                function loader() {
+                    return document.getElementById('boot-loader');
+                }
+
+                function cleanup() {
+                    if (timer) clearInterval(timer);
+                    if (observer) observer.disconnect();
+                }
+
+                // The app has taken over when the loader is gone (React clears #root)
+                // or when #root holds any other element besides the loader.
+                function mounted() {
+                    var el = loader();
+                    if (!el) return true;
+                    var state = el.getAttribute('data-boot');
+                    if (state === 'mounted' || state === 'failed') return true;
+                    var root = document.getElementById('root');
+                    if (root && (root.children.length > 1 || (root.firstElementChild && root.firstElementChild !== el))) {
+                        el.setAttribute('data-boot', 'mounted');
+                        el.style.display = 'none';
+                        return true;
+                    }
+                    return false;
+                }
+
+                function panel(title, body, showRetry) {
+                    var el = loader();
+                    if (!el || finished) return;
+                    finished = true;
+                    cleanup();
+                    el.setAttribute('data-boot', 'failed');
+                    el.innerHTML = '';
+                    el.style.gap = '14px';
+
+                    var icon = document.createElement('div');
+                    icon.textContent = '⚠️';
+                    icon.style.fontSize = '34px';
+                    icon.style.lineHeight = '1';
+
+                    var h = document.createElement('div');
+                    h.textContent = title;
+                    h.style.cssText = 'font-size:18px;font-weight:800;color:#fff';
+
+                    var p = document.createElement('div');
+                    p.textContent = body;
+                    p.style.cssText = 'font-size:13.5px;color:#9ca3af;line-height:1.7;max-width:360px';
+
+                    var steps = document.createElement('div');
+                    steps.textContent =
+                        'Try: tap Reload · turn off VPN/Data Saver · open in the latest Chrome or Safari.';
+                    steps.style.cssText = 'font-size:12px;color:#6b7280;line-height:1.6;max-width:340px';
+
+                    el.appendChild(icon);
+                    el.appendChild(h);
+                    el.appendChild(p);
+                    el.appendChild(steps);
+
+                    if (showRetry) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.textContent = 'Reload';
+                        btn.style.cssText =
+                            'margin-top:6px;border:0;border-radius:10px;padding:12px 26px;font-size:14px;font-weight:700;color:#fff;background:#2563eb;cursor:pointer';
+                        btn.onclick = function () {
+                            btn.disabled = true;
+                            btn.textContent = 'Reloading…';
+                            try {
+                                if (window.caches && caches.keys) {
+                                    caches.keys().then(function (keys) {
+                                        return Promise.all(
+                                            keys.map(function (k) {
+                                                return caches.delete(k);
+                                            })
+                                        );
+                                    });
+                                }
+                                if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                                    navigator.serviceWorker.getRegistrations().then(function (rs) {
+                                        rs.forEach(function (r) {
+                                            r.update();
+                                        });
+                                    });
+                                }
+                            } catch (err) {}
+                            setTimeout(function () {
+                                window.location.reload();
+                            }, 250);
+                        };
+                        el.appendChild(btn);
+                    }
+                }
+
+                function fail(title, body) {
+                    if (mounted()) return;
+                    panel(title, body, true);
+                }
+
+                timer = setInterval(function () {
+                    if (mounted()) {
+                        cleanup();
+                        return;
+                    }
+                    var left = deadline - Date.now();
+                    if (left <= 0) {
+                        cleanup();
+                        fail(
+                            'This page could not start',
+                            'The app was downloaded but never finished starting on this device. This is usually a network, cache, or browser-version problem.'
+                        );
+                        return;
+                    }
+                    if (!hintShown && left < GIVE_UP_MS - HINT_MS) {
+                        hintShown = true;
+                        var hint = document.getElementById('boot-hint');
+                        if (hint) hint.textContent = 'Still connecting… this can take a moment on slow networks.';
+                    }
+                }, 250);
+
+                function onError(event) {
+                    if (mounted()) return;
+                    var src = event && event.filename;
+                    // Ignore cross-origin third-party noise (analytics, chat widgets).
+                    if (src && src.indexOf(window.location.origin) !== 0) return;
+                    var msg = (event && event.message) || '';
+                    if (/LiveChat|gtag|googletag|survicate|Analytics/i.test(msg)) return;
+                    fail(
+                        'This page hit an error while loading',
+                        'One of the app files failed to load or run on this device' +
+                            (msg ? ' (' + String(msg).slice(0, 120) + ')' : '') +
+                            '. Reloading usually fixes it.'
+                    );
+                }
+
+                window.addEventListener(
+                    'error',
+                    function (e) {
+                        var target = e && e.target;
+                        var tag = target && target.tagName;
+                        // A missing script or stylesheet can leave a blank page; a missing
+                        // image must never trigger the panel.
+                        if (tag === 'SCRIPT' || tag === 'LINK') {
+                            onError({
+                                message: tag === 'SCRIPT' ? 'An app script failed to load' : 'An app stylesheet failed to load',
+                                filename: target.src || target.href,
+                            });
+                            return;
+                        }
+                        if (target && target !== window && tag) return; // other resources: ignore
+                        onError(e);
+                    },
+                    true
+                );
+                window.addEventListener('unhandledrejection', function (e) {
+                    var reason = (e && e.reason) || {};
+                    var msg = (reason && (reason.message || reason)) || '';
+                    if (/LiveChat|chunk|Loading/i.test(String(msg))) return;
+                    if (mounted()) return;
+                    if (/network|fetch|Failed to fetch|Load failed/i.test(String(msg))) {
+                        fail('This page could not reach the network', 'Check your internet connection, then reload.');
+                    }
+                });
+
+                // The app renders into #root; when React mounts it, the loader subtree is removed.
+                var maybeMounted = function () {
+                    if (mounted()) cleanup();
+                };
+                if (window.MutationObserver) {
+                    observer = new MutationObserver(maybeMounted);
+                    observer.observe(document.documentElement, { childList: true, subtree: true });
+                }
+            })();
+        </script>
         <!-- Service worker registration is handled in [`src/main.tsx`](src/main.tsx:1) -->
     </body>
 </html>
