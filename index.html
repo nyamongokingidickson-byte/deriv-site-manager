@@ -129,6 +129,23 @@
                 } catch (err) {}
             })();
         </script>
+        <!-- Deriv redirects to /callback, which the SPA has no route for (it would show its
+             own error screen before the OAuth handler runs). Keep the query string, but serve
+             the app at "/" so the code exchange happens normally. The redirect_uri sent to
+             Deriv stays https://www.dylantrades.site/callback. -->
+        <script>
+            (function () {
+                try {
+                    if (window.location.pathname.replace(/\/+$/, '') === '/callback') {
+                        window.history.replaceState(
+                            null,
+                            '',
+                            '/' + window.location.search + window.location.hash
+                        );
+                    }
+                } catch (err) {}
+            })();
+        </script>
         <!-- One canonical origin so the OAuth redirect_uri always matches what Deriv verified.
              Registered callback: https://www.dylantrades.site/callback -->
         <script>
