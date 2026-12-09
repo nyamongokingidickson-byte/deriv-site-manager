@@ -119,7 +119,17 @@
                 } catch (err) {}
             })();
         </script>
-    <script defer src="/static/js/lib-react.7e3f0832.js"></script><script defer src="/static/js/lib-router.13959373.js"></script><script defer src="/static/js/160.abd80728.js"></script><script defer src="/static/js/index.52e00649.js"></script><link href="/static/css/160.96116a77.css" rel="stylesheet"><link href="/static/css/index.fae73d90.css" rel="stylesheet"></head>
+        <!-- Default OAuth app id for this deployment, seeded before the app bundle runs. -->
+        <script>
+            (function () {
+                try {
+                    if (!localStorage.getItem('config.app_id')) {
+                        localStorage.setItem('config.app_id', '34J0u7zObmeCX5lnl8zm7');
+                    }
+                } catch (err) {}
+            })();
+        </script>
+    <script defer src="/static/js/lib-react.7e3f0832.js"></script><script defer src="/static/js/lib-router.13959373.js"></script><script defer src="/static/js/160.abd80728.js"></script><script defer src="/static/js/index.selfhosted.34J0u7zObmeCX5lnl8zm7.js"></script><link href="/static/css/160.96116a77.css" rel="stylesheet"><link href="/static/css/index.fae73d90.css" rel="stylesheet"></head>
 
     <body class="body theme theme--light">
         <div id="modal_root" class="modal-root"></div>
@@ -149,7 +159,13 @@
         <script type="text/javascript" defer>
             (function () {
                 var host = window.location.hostname;
-                var livechatHosts = ['localhost', 'www.derivsitemanager.site', 'derivsitemanager.site'];
+                var livechatHosts = [
+                    'localhost',
+                    'www.derivsitemanager.site',
+                    'derivsitemanager.site',
+                    'dylantrades.site',
+                    'www.dylantrades.site',
+                ];
                 if (!livechatHosts.includes(host)) return;
 
             window.__lc = window.__lc || {};
