@@ -10,6 +10,8 @@
  *                    to /api/appwrite/* on its own domain instead of the vendor's
  *   - CLIENT_ID   -> the operator's Deriv app id, used as the OAuth fallback
  *   - app id      -> defaulted so the app boots with a valid id on first run
+ *   - redirect_uri -> <origin>/callback, matching the URL registered with Deriv
+ *                     (the app hard-codes <origin>/ which Deriv rejects)
  *
  * The original bundle is kept byte-for-byte; only those literals change, and the
  * script fails loudly if an expected literal goes missing (e.g. the vendor ships
@@ -66,7 +68,18 @@ function main() {
     code = client.value;
     report.push(`CLIENT_ID fallback -> ${APP_ID} (${client.count} sites)`);
 
-    // 3. Seed a default app id so the very first boot has a usable id instead of
+    // 3. OAuth redirect URI must match the URL verified with Deriv exactly.
+    //    The bundle hard-codes `${window.location.origin}/`. Point it at /callback.
+    const redirect = replaceAll(
+        code,
+        'S=()=>`${window.location.origin}/`',
+        'S=()=>`${window.location.origin}${window.__DBOT_CALLBACK_PATH__||"/callback"}`',
+        'redirect_uri'
+    );
+    code = redirect.value;
+    report.push(`redirect_uri -> <origin>/callback (${redirect.count} site)`);
+
+    // 4. Seed a default app id so the very first boot has a usable id instead of
     //    null (the app only writes config.app_id once site settings have loaded).
     const seed = `(function(){try{var k="config.app_id";localStorage.getItem(k)||localStorage.setItem(k,"${APP_ID}")}catch(e){}})();`;
     code = seed + code;
@@ -75,7 +88,7 @@ function main() {
     const outPath = path.join(STATIC_DIR, `index.selfhosted.${APP_ID}.js`);
     fs.writeFileSync(outPath, code);
 
-    // 4. Point index.html at the patched bundle.
+    // 5. Point index.html at the patched bundle.
     const htmlPath = path.join(ROOT, 'index.html');
     const sourceName = path.basename(source);
     let html = fs.readFileSync(htmlPath, 'utf8');

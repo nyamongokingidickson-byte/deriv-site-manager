@@ -129,6 +129,19 @@
                 } catch (err) {}
             })();
         </script>
+        <!-- One canonical origin so the OAuth redirect_uri always matches what Deriv verified.
+             Registered callback: https://www.dylantrades.site/callback -->
+        <script>
+            (function () {
+                var CANONICAL = 'www.dylantrades.site';
+                var host = window.location.hostname;
+                if ((host === 'dylantrades.site' || host === 'dylantrades.site.') && window.location.protocol === 'https:') {
+                    window.location.replace(
+                        'https://' + CANONICAL + window.location.pathname + window.location.search + window.location.hash
+                    );
+                }
+            })();
+        </script>
     <script defer src="/static/js/lib-react.7e3f0832.js"></script><script defer src="/static/js/lib-router.13959373.js"></script><script defer src="/static/js/160.abd80728.js"></script><script defer src="/static/js/index.selfhosted.34J0u7zObmeCX5lnl8zm7.js"></script><link href="/static/css/160.96116a77.css" rel="stylesheet"><link href="/static/css/index.fae73d90.css" rel="stylesheet"></head>
 
     <body class="body theme theme--light">
