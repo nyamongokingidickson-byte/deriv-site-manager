@@ -198,9 +198,12 @@
         <!-- Boot watchdog: turns a silent white page into a visible message + recovery steps. -->
         <script>
             (function () {
-                var GIVE_UP_MS = 12000;
-                var HINT_MS = 4000;
+                // Generous budget: 21 MB of assets on a slow mobile connection can easily
+                // take longer than 12s. Deadlines are renewed while downloads progress.
+                var GIVE_UP_MS = 25000;
+                var STALL_MS = 12000;
                 var deadline = Date.now() + GIVE_UP_MS;
+                var startedAt = Date.now();
                 var hintShown = false;
                 var finished = false;
                 var timer = null;
@@ -303,11 +306,43 @@
                     panel(title, body, true);
                 }
 
+                // The app's four bundles are loaded lazily by the browser; while any of
+                // them has not even started/finished downloading, the page is not stalled.
+                function bundlesStillLoading() {
+                    var scripts = document.getElementsByTagName('script');
+                    var pending = 0;
+                    for (var i = 0; i < scripts.length; i++) {
+                        var src = scripts[i].src || '';
+                        if (src.indexOf('/static/js/') === -1) continue;
+                        // No usable readyState for classic scripts; treat "no error seen yet
+                        // in the last tick" as progress via the performance timeline.
+                        pending++;
+                    }
+                    if (!pending || !window.performance || !performance.getEntriesByType) return false;
+                    var entries = performance.getEntriesByType('resource');
+                    var done = 0;
+                    for (var j = 0; j < entries.length; j++) {
+                        if (entries[j].name && entries[j].name.indexOf('/static/js/') !== -1) done++;
+                    }
+                    return done < pending - 1;
+                }
+
                 timer = setInterval(function () {
                     if (mounted()) {
                         cleanup();
                         return;
                     }
+                    // Offline is immediate and unambiguous.
+                    if (navigator.onLine === false) {
+                        cleanup();
+                        fail(
+                            'You appear to be offline',
+                            'This device is not connected to the internet. Turn on mobile data or Wi-Fi, then press Reload.'
+                        );
+                        return;
+                    }
+                    // Keep waiting while bundles are still arriving (slow networks).
+                    if (bundlesStillLoading()) deadline = Date.now() + STALL_MS;
                     var left = deadline - Date.now();
                     if (left <= 0) {
                         cleanup();
@@ -317,10 +352,14 @@
                         );
                         return;
                     }
-                    if (!hintShown && left < GIVE_UP_MS - HINT_MS) {
-                        hintShown = true;
-                        var hint = document.getElementById('boot-hint');
-                        if (hint) hint.textContent = 'Still connecting… this can take a moment on slow networks.';
+                    var hint = document.getElementById('boot-hint');
+                    if (hint) {
+                        var secs = Math.round((Date.now() - startedAt) / 1000);
+                        if (secs >= 4) {
+                            hintShown = true;
+                            hint.textContent =
+                                'Still loading… ' + secs + 's. On slow connections this can take a while.';
+                        }
                     }
                 }, 250);
 
